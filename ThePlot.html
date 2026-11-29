@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XRD (.xy) Multi-Data Plotter (Offline Canvas)</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --border: #dce2ea;
+      --text: #1e293b;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    button {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover {
+      background: #f1f5f9;
+    }
+    button.active-toggle {
+      background: #eff6ff;
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover {
+      background: var(--accent-hover);
+    }
+    button.danger:hover {
+      background: #fee2e2;
+      border-color: #fca5a5;
+      color: #b91c1c;
+    }
+    .main-container {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      padding: 16px;
+      flex: 1;
+    }
+    @media (max-width: 900px) {
+      .main-container {
+        grid-template-columns: 1fr;
+      }
+    }
+    .sidebar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: calc(100vh - 86px);
+      overflow-y: auto;
+    }
+    .dropzone {
+      border: 2px dashed #94a3b8;
+      border-radius: 8px;
+      padding: 16px 12px;
+      text-align: center;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: #eff6ff;
+    }
+    .dropzone p {
+      margin: 4px 0;
+      font-size: 0.85rem;
+    }
+    .dropzone .hint {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .offset-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .offset-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+    }
+    .offset-row input[type="number"] {
+      width: 110px;
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 0.85rem;
+    }
+    .dataset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dataset-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dataset-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .dataset-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .color-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dataset-name {
+      font-size: 0.83rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dataset-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .dataset-controls input[type="number"] {
+      width: 105px;
+      padding: 3px 6px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+    .plot-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      min-height: 540px;
+      position: relative;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 520px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+    .tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      line-height: 1.4;
+      z-index: 50;
+      display: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .zoom-guide {
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding: 6px 8px 0;
+    }
+    .icon-btn {
+      padding: 2px 7px;
+      font-size: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>XRD (.xy) マルチデータプロッター（オフライン版）</h1>
+    <div class="header-actions">
+      <button id="normalize100Btn" title="各データの最大プロット高さを100%に正規化">📊 最大高さ 100%</button>
+      <button id="zoomInBtn" title="ズームイン">🔍＋ ズームイン</button>
+      <button id="zoomOutBtn" title="ズームアウト">🔍－ ズームアウト</button>
+      <button id="resetZoomBtn" title="全体表示に戻す">↺ リセット</button>
+      <button id="savePngBtn" title="PNG画像として保存">🖼 PNG保存</button>
+      <button id="clearAllBtn" class="danger" title="全データ削除">すべて削除</button>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <aside class="sidebar">
+      <div>
+        <div class="section-title">1. .xy ファイル読み込み（複数可）</div>
+        <div id="dropzone" class="dropzone">
+          <p><strong>クリックして選択</strong> または <strong>ドラッグ＆ドロップ</strong></p>
+          <p class="hint">.xy / .txt 対応（1列目: 2θ, 2列目: Intensity, 3列目: ESD）</p>
+          <input type="file" id="fileInput" accept=".xy,.txt,text/plain" multiple hidden />
+        </div>
+      </div>
+
+      <div class="offset-box">
+        <div class="section-title" style="margin-bottom: 0;">3. 縦方向オフセット設定</div>
+        <div class="offset-row">
+          <label for="stepOffsetInput">等間隔ステップ:</label>
+          <input type="number" id="stepOffsetInput" value="0" step="any" />
+          <button id="applyStepBtn" class="primary icon-btn">一括適用</button>
+        </div>
+        <div class="offset-row">
+          <button id="zeroOffsetBtn" class="icon-btn">すべて 0（重ね書き）</button>
+          <span class="hint" style="font-size: 0.74rem; color: var(--muted);">各ファイル毎の微調整も可能</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">
+          <span>読み込んだデータ (<span id="dataCount">0</span>)</span>
+        </div>
+        <div id="datasetList" class="dataset-list"></div>
+      </div>
+    </aside>
+
+    <main class="plot-panel">
+      <div class="canvas-wrap">
+        <canvas id="plotCanvas"></canvas>
+      </div>
+      <div class="zoom-guide">
+        操作ヒント：グラフ上で<strong>ドラッグ範囲指定</strong>で拡大、<strong>マウスホイール</strong>でズームイン/アウト、<strong>ダブルクリック</strong>で全体表示に戻ります。
+      </div>
+    </main>
+  </div>
+
+  <div id="tooltip" class="tooltip"></div>
+
+  <script>
+    const PALETTE = [
+      '#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed',
+      '#0891b2', '#db2777', '#4f46e5', '#65a30d', '#ea580c'
+    ];
+
+    let datasets = []; // { id, name, color, visible, offset, x, y }
+    let nextId = 1;
+    let isNormalized100 = false;
+
+    // 表示範囲（null の場合は自動フィット）
+    let viewRange = { xMin: null, xMax: null, yMin: null, yMax: null };
+
+    // ドラッグ選択状態
+    let dragState = { active: false, startX: 0, startY: 0, currX: 0, currY: 0 };
+
+    // 直近の描画ジオメトリ（座標変換・ホバー用）
+    let plotRect = { left: 75, right: 20, top: 44, bottom: 52 };
+    let currentBounds = { xMin: 0, xMax: 1, yMin: 0, yMax: 1 };
+
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+    const datasetList = document.getElementById('datasetList');
+    const dataCount = document.getElementById('dataCount');
+    const stepOffsetInput = document.getElementById('stepOffsetInput');
+    const applyStepBtn = document.getElementById('applyStepBtn');
+    const zeroOffsetBtn = document.getElementById('zeroOffsetBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const normalize100Btn = document.getElementById('normalize100Btn');
+    const zoomInBtn = document.getElementById('zoomInBtn');
+    const zoomOutBtn = document.getElementById('zoomOutBtn');
+    const resetZoomBtn = document.getElementById('resetZoomBtn');
+    const savePngBtn = document.getElementById('savePngBtn');
+    const canvas = document.getElementById('plotCanvas');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('tooltip');
+
+    function parseXYText(text) {
+      const x = [];
+      const y = [];
+      const lines = text.split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#') || line.startsWith('!')) continue;
+        const parts = line.split(/[\s,;]+/);
+        if (parts.length < 2) continue;
+        const twoTheta = parseFloat(parts[0]);
+        const intensity = parseFloat(parts[1]);
+        if (!Number.isNaN(twoTheta) && !Number.isNaN(intensity)) {
+          x.push(twoTheta);
+          y.push(intensity);
+        }
+      }
+      return { x, y };
+    }
+
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList);
+      if (!files.length) return;
+
+      for (const file of files) {
+        const text = await file.text();
+        const parsed = parseXYText(text);
+        if (parsed.x.length === 0) {
+          alert(`"${file.name}" から有効な数値データを読み込めませんでした。`);
+          continue;
+        }
+        const color = PALETTE[(nextId - 1) % PALETTE.length];
+        datasets.push({
+          id: nextId++,
+          name: file.name,
+          color,
+          visible: true,
+          offset: 0,
+          x: parsed.x,
+          y: parsed.y
+        });
+      }
+
+      resetAutoRange();
+      renderSidebar();
+      renderPlot();
+    }
+
+    function resetAutoRange() {
+      viewRange = { xMin: null, xMax: null, yMin: null, yMax: null };
+    }
+
+    function renderSidebar() {
+      dataCount.textContent = datasets.length;
+      datasetList.innerHTML = '';
+
+      if (datasets.length === 0) {
+        datasetList.innerHTML = '<div style="font-size:0.8rem; color:var(--muted);">データがありません。</div>';
+        return;
+      }
+
+      datasets.forEach((ds) => {
+        const card = document.createElement('div');
+        card.className = 'dataset-card';
+
+        const top = document.createElement('div');
+        top.className = 'dataset-top';
+
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'dataset-name-wrap';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = ds.visible;
+        checkbox.title = '表示/非表示';
+        checkbox.addEventListener('change', () => {
+          ds.visible = checkbox.checked;
+          resetAutoRange();
+          renderPlot();
+        });
+
+        const dot = document.createElement('span');
+        dot.className = 'color-dot';
+        dot.style.background = ds.color;
+
+        const title = document.createElement('span');
+        title.className = 'dataset-name';
+        title.textContent = ds.name;
+        title.title = ds.name;
+
+        nameWrap.append(checkbox, dot, title);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'icon-btn danger';
+        delBtn.textContent = '×';
+        delBtn.title = 'このデータを削除';
+        delBtn.addEventListener('click', () => {
+          datasets = datasets.filter((item) => item.id !== ds.id);
+          resetAutoRange();
+          renderSidebar();
+          renderPlot();
+        });
+
+        top.append(nameWrap, delBtn);
+
+        const controls = document.createElement('div');
+        controls.className = 'dataset-controls';
+
+        const offsetLabel = document.createElement('label');
+        offsetLabel.textContent = 'オフセット: ';
+
+        const offsetInput = document.createElement('input');
+        offsetInput.type = 'number';
+        offsetInput.step = 'any';
+        offsetInput.value = ds.offset;
+        offsetInput.addEventListener('input', () => {
+          const val = parseFloat(offsetInput.value);
+          ds.offset = Number.isNaN(val) ? 0 : val;
+          resetAutoRange();
+          renderPlot();
+        });
+
+        offsetLabel.appendChild(offsetInput);
+        controls.append(offsetLabel);
+
+        card.append(top, controls);
+        datasetList.appendChild(card);
+      });
+    }
+
+    function getScaledY(ds) {
+      if (!isNormalized100) {
+        return ds.y.map((val) => val + ds.offset);
+      }
+      const maxVal = ds.y.reduce((max, val) => (val > max ? val : max), -Infinity);
+      if (!Number.isFinite(maxVal) || maxVal === 0) {
+        return ds.y.map(() => ds.offset);
+      }
+      return ds.y.map((val) => (val / maxVal) * 100 + ds.offset);
+    }
+
+    function computeDataBounds(visibleSets) {
+      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+      for (const ds of visibleSets) {
+        const sy = getScaledY(ds);
+        for (let i = 0; i < ds.x.length; i++) {
+          const xv = ds.x[i];
+          const yv = sy[i];
+          if (xv < xMin) xMin = xv;
+          if (xv > xMax) xMax = xv;
+          if (yv < yMin) yMin = yv;
+          if (yv > yMax) yMax = yv;
+        }
+      }
+      if (!Number.isFinite(xMin)) {
+        return { xMin: 5, xMax: 50, yMin: 0, yMax: isNormalized100 ? 100 : 1000 };
+      }
+      if (xMin === xMax) { xMin -= 1; xMax += 1; }
+      if (yMin === yMax) { yMin -= 1; yMax += 1; }
+      return { xMin, xMax, yMin, yMax };
+    }
+
+    function niceTicks(min, max, count = 6) {
+      const span = max - min;
+      if (span <= 0 || !Number.isFinite(span)) return [min];
+      const roughStep = span / count;
+      const pow10 = Math.pow(10, Math.floor(Math.log10(roughStep)));
+      const norm = roughStep / pow10;
+      let step;
+      if (norm <= 1) step = 1 * pow10;
+      else if (norm <= 2) step = 2 * pow10;
+      else if (norm <= 5) step = 5 * pow10;
+      else step = 10 * pow10;
+
+      const start = Math.ceil(min / step) * step;
+      const ticks = [];
+      for (let v = start; v <= max + step * 1e-9; v += step) {
+        ticks.push(Number(v.toPrecision(8)));
+      }
+      return ticks;
+    }
+
+    function resizeCanvas() {
+      const wrap = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.max(300, wrap.clientWidth);
+      const height = Math.max(300, wrap.clientHeight);
+      if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { width, height };
+    }
+
+    function renderPlot() {
+      const { width, height } = resizeCanvas();
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+
+      const visibleSets = datasets.filter((ds) => ds.visible);
+      const autoBounds = computeDataBounds(visibleSets);
+
+      const xMin = viewRange.xMin !== null ? viewRange.xMin : autoBounds.xMin;
+      const xMax = viewRange.xMax !== null ? viewRange.xMax : autoBounds.xMax;
+      const yMin = viewRange.yMin !== null ? viewRange.yMin : autoBounds.yMin;
+      const yMax = viewRange.yMax !== null ? viewRange.yMax : autoBounds.yMax;
+      currentBounds = { xMin, xMax, yMin, yMax };
+
+      const plotLeft = 78;
+      const plotRight = width - 22;
+      const plotTop = visibleSets.length > 0 ? 46 : 24;
+      const plotBottom = height - 52;
+      plotRect = { left: plotLeft, right: plotRight, top: plotTop, bottom: plotBottom };
+
+      const plotW = Math.max(40, plotRight - plotLeft);
+      const plotH = Math.max(40, plotBottom - plotTop);
+
+      const xToPx = (val) => plotLeft + ((val - xMin) / (xMax - xMin)) * plotW;
+      const yToPx = (val) => plotBottom - ((val - yMin) / (yMax - yMin)) * plotH;
+
+      // 凡例描画
+      if (visibleSets.length > 0) {
+        ctx.font = '12px sans-serif';
+        let lx = plotLeft;
+        const ly = 18;
+        const unitSuffix = isNormalized100 ? '%' : '';
+        for (const ds of visibleSets) {
+          const label = ds.offset !== 0 ? `${ds.name} (+${ds.offset}${unitSuffix})` : ds.name;
+          const textW = ctx.measureText(label).width;
+          if (lx + textW + 24 > plotRight && lx > plotLeft) {
+            break;
+          }
+          ctx.strokeStyle = ds.color;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + 14, ly);
+          ctx.stroke();
+
+          ctx.fillStyle = '#1e293b';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, lx + 18, ly);
+          lx += textW + 30;
+        }
+      }
+
+      // グリッドと目盛り
+      const xTicks = niceTicks(xMin, xMax, 7);
+      const yTicks = niceTicks(yMin, yMax, 6);
+
+      ctx.font = '11px sans-serif';
+      ctx.lineWidth = 1;
+
+      xTicks.forEach((t) => {
+        const px = xToPx(t);
+        if (px < plotLeft - 1 || px > plotRight + 1) return;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(px, plotTop);
+        ctx.lineTo(px, plotBottom);
+        ctx.stroke();
+
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(String(t), px, plotBottom + 6);
+      });
+
+      yTicks.forEach((t) => {
+        const py = yToPx(t);
+        if (py < plotTop - 1 || py > plotBottom + 1) return;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(plotLeft, py);
+        ctx.lineTo(plotRight, py);
+        ctx.stroke();
+
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        const label = Math.abs(t) >= 1e5 || (Math.abs(t) > 0 && Math.abs(t) < 1e-3)
+          ? t.toExponential(1)
+          : String(t);
+        ctx.fillText(label, plotLeft - 8, py);
+      });
+
+      // 枠線
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(plotLeft, plotTop, plotW, plotH);
+
+      // 軸タイトル
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('2θ (deg)', plotLeft + plotW / 2, height - 6);
+
+      ctx.save();
+      ctx.translate(16, plotTop + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(isNormalized100 ? 'Normalized Intensity (%)' : 'Intensity (a.u.)', 0, 0);
+      ctx.restore();
+
+      // 系列描画
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotLeft, plotTop, plotW, plotH);
+      ctx.clip();
+
+      for (const ds of visibleSets) {
+        const sy = getScaledY(ds);
+        if (ds.x.length === 0) continue;
+        ctx.strokeStyle = ds.color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let i = 0; i < ds.x.length; i++) {
+          const px = xToPx(ds.x[i]);
+          const py = yToPx(sy[i]);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // ドラッグ選択枠
+      if (dragState.active) {
+        const rx = Math.min(dragState.startX, dragState.currX);
+        const ry = Math.min(dragState.startY, dragState.currY);
+        const rw = Math.abs(dragState.currX - dragState.startX);
+        const rh = Math.abs(dragState.currY - dragState.startY);
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.14)';
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(rx, ry, rw, rh);
+      }
+
+      ctx.restore();
+    }
+
+    function pxToData(px, py) {
+      const { left, right, top, bottom } = plotRect;
+      const { xMin, xMax, yMin, yMax } = currentBounds;
+      const xVal = xMin + ((px - left) / Math.max(1, right - left)) * (xMax - xMin);
+      const yVal = yMax - ((py - top) / Math.max(1, bottom - top)) * (yMax - yMin);
+      return { xVal, yVal };
+    }
+
+    function zoomAround(factor, centerXVal = null, centerYVal = null) {
+      const { xMin, xMax, yMin, yMax } = currentBounds;
+      const cx = centerXVal !== null ? centerXVal : (xMin + xMax) / 2;
+      const cy = centerYVal !== null ? centerYVal : (yMin + yMax) / 2;
+      const halfX = ((xMax - xMin) / 2) * factor;
+      const halfY = ((yMax - yMin) / 2) * factor;
+      viewRange = {
+        xMin: cx - halfX,
+        xMax: cx + halfX,
+        yMin: cy - halfY,
+        yMax: cy + halfY
+      };
+      renderPlot();
+    }
+
+    // マウス操作（ドラッグ拡大・ホイールズーム・ダブルクリックリセット・ホバー）
+    canvas.addEventListener('mousedown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (x >= plotRect.left && x <= plotRect.right && y >= plotRect.top && y <= plotRect.bottom) {
+        dragState = { active: true, startX: x, startY: y, currX: x, currY: y };
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (dragState.active) {
+        dragState.currX = Math.max(plotRect.left, Math.min(plotRect.right, x));
+        dragState.currY = Math.max(plotRect.top, Math.min(plotRect.bottom, y));
+        renderPlot();
+        tooltip.style.display = 'none';
+        return;
+      }
+
+      if (x >= plotRect.left && x <= plotRect.right && y >= plotRect.top && y <= plotRect.bottom) {
+        const { xVal } = pxToData(x, y);
+        const visibleSets = datasets.filter((ds) => ds.visible);
+        if (visibleSets.length > 0) {
+          const lines = [`<b>2θ: ${xVal.toFixed(4)}°</b>`];
+          for (const ds of visibleSets) {
+            const sy = getScaledY(ds);
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            for (let i = 0; i < ds.x.length; i++) {
+              const d = Math.abs(ds.x[i] - xVal);
+              if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+              }
+            }
+            const valStr = isNormalized100 ? `${sy[bestIdx].toFixed(2)}%` : sy[bestIdx].toFixed(4);
+            lines.push(`<span style="color:#93c5fd;">●</span> ${ds.name}: ${valStr}`);
+          }
+          tooltip.innerHTML = lines.join('<br>');
+          tooltip.style.left = `${e.clientX + 14}px`;
+          tooltip.style.top = `${e.clientY + 14}px`;
+          tooltip.style.display = 'block';
+          return;
+        }
+      }
+      tooltip.style.display = 'none';
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!dragState.active) return;
+      const dx = Math.abs(dragState.currX - dragState.startX);
+      const dy = Math.abs(dragState.currY - dragState.startY);
+      dragState.active = false;
+
+      if (dx > 8 && dy > 8) {
+        const p1 = pxToData(Math.min(dragState.startX, dragState.currX), Math.max(dragState.startY, dragState.currY));
+        const p2 = pxToData(Math.max(dragState.startX, dragState.currX), Math.min(dragState.startY, dragState.currY));
+        viewRange = {
+          xMin: Math.min(p1.xVal, p2.xVal),
+          xMax: Math.max(p1.xVal, p2.xVal),
+          yMin: Math.min(p1.yVal, p2.yVal),
+          yMax: Math.max(p1.yVal, p2.yVal)
+        };
+      }
+      renderPlot();
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 0.8 : 1 / 0.8;
+      if (x >= plotRect.left && x <= plotRect.right && y >= plotRect.top && y <= plotRect.bottom) {
+        const { xVal, yVal } = pxToData(x, y);
+        zoomAround(factor, xVal, yVal);
+      } else {
+        zoomAround(factor);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('dblclick', () => {
+      resetAutoRange();
+      renderPlot();
+    });
+
+    // ボタン操作
+    normalize100Btn.addEventListener('click', () => {
+      isNormalized100 = !isNormalized100;
+      normalize100Btn.classList.toggle('active-toggle', isNormalized100);
+      resetAutoRange();
+      renderPlot();
+    });
+
+    zoomInBtn.addEventListener('click', () => zoomAround(0.7));
+    zoomOutBtn.addEventListener('click', () => zoomAround(1 / 0.7));
+    resetZoomBtn.addEventListener('click', () => {
+      resetAutoRange();
+      renderPlot();
+    });
+
+    savePngBtn.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = 'xrd_plot.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    applyStepBtn.addEventListener('click', () => {
+      const step = parseFloat(stepOffsetInput.value) || 0;
+      datasets.forEach((ds, idx) => {
+        ds.offset = idx * step;
+      });
+      resetAutoRange();
+      renderSidebar();
+      renderPlot();
+    });
+
+    zeroOffsetBtn.addEventListener('click', () => {
+      stepOffsetInput.value = 0;
+      datasets.forEach((ds) => {
+        ds.offset = 0;
+      });
+      resetAutoRange();
+      renderSidebar();
+      renderPlot();
+    });
+
+    clearAllBtn.addEventListener('click', () => {
+      datasets = [];
+      nextId = 1;
+      resetAutoRange();
+      renderSidebar();
+      renderPlot();
+    });
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+      fileInput.value = '';
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('dragover');
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFiles(e.dataTransfer.files);
+    });
+
+    window.addEventListener('resize', renderPlot);
+
+    renderSidebar();
+    renderPlot();
+  </script>
+</body>
+</html>
